@@ -40,3 +40,15 @@ report.html
 public/vscode
 apps/TypeWordsMiniApp
 *.tsbuildinfo
+
+# Electron build outputs
+release/
+
+# 本地神经 TTS 引擎二进制与模型(用 scripts/download-tts-engines.mjs 重建)
+electron/tts-engines/
+
+# 课文音频:不入库/不打包,运行时按需下载(本地保留作 dev 用)
+public/sound/article/nce2-1/
+public/sound/article/nce2/
+public/sound/article/nce3/
+public/sound/article/nce4/

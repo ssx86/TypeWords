@@ -1,3 +1,5 @@
+import { isTypingTextEqual } from '../../utils/typing-compare.ts'
+
 export interface PracticeInputCharacterState {
   character: string
   isCorrect: boolean
@@ -45,8 +47,8 @@ export function normalizePracticeInputCharacter(event: PracticeKeyboardInput, ta
 
 export function isPracticeCharacterCorrect(input: string, target: string | undefined, ignoreCase: boolean): boolean {
   if (target === undefined) return false
-  if (!ignoreCase) return input === target
-  return input.localeCompare(target, undefined, { sensitivity: 'accent', usage: 'search' }) === 0
+  // 忽略重音：标准键盘打不出 ñ/é 等字母，输入对应基本字母（n/e）也算正确
+  return isTypingTextEqual(input, target, ignoreCase)
 }
 
 export function getPracticeInputCharacterStates(

@@ -30,7 +30,7 @@ import {
   total,
 } from '@/core/utils'
 import { getPracticeArticleCacheLocal } from '@/core/utils/cache.ts'
-import { usePracticeArticlePersistence } from '@/core/composables/usePracticePersistence'
+import { flushStatToStore, usePracticeArticlePersistence } from '@/core/composables/usePracticePersistence'
 import { emitter, EventKey, useEvents } from '@/core/utils/eventBus'
 import { computed, onMounted, onUnmounted, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -96,6 +96,8 @@ function toggleConciseMode() {
 }
 
 function next() {
+  // 先把本次统计落库到文章书,再清练习缓存,避免当天学习记录丢失
+  flushStatToStore(statStore.$state, store.sbook)
   articlePersistence.clear()
   if (store.sbook.lastLearnIndex >= articleData.list.length - 1) {
     store.sbook.complete = true
@@ -358,6 +360,8 @@ function nextWord(word: ArticleWord) {
 async function changeArticle(val: ArticleItem) {
   if (lock) return
   lock = true
+  // 词表切换课文前,先把本次统计落库到文章书,再清练习缓存,避免当天学习记录丢失
+  flushStatToStore(statStore.$state, store.sbook)
   await articlePersistence.clear()
   let rIndex = articleData.list.findIndex(v => v.id === val.item.id)
   if (rIndex > -1) {

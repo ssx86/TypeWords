@@ -7,6 +7,7 @@ import { PracticeArticleWordType } from '@/core/types/enum.ts'
 import type { ArticleWord } from '@/core/types/types.ts'
 import { useSettingStore } from '@/core/stores/setting.ts'
 import { usePlayBeep, usePlayCorrect, usePlayKeyboardAudio } from '@/core/hooks/sound.ts'
+import { isTypingTextEqual } from '@/core/utils/typing-compare.ts'
 import type { SentencePracticeItem, SentencePracticeMode, SentenceTypingState } from './types.ts'
 
 export interface SentenceTypingFlowOptions {
@@ -50,7 +51,7 @@ export function useSentenceTypingFlow(options: SentenceTypingFlowOptions) {
   const currentWord = computed(() => words.value[state.wordIndex] ?? null)
 
   function compareText(input: string, target: string) {
-    return settingStore.ignoreCase ? input.toLowerCase() === target.toLowerCase() : input === target
+    return isTypingTextEqual(input, target, settingStore.ignoreCase)
   }
 
   function isSkippableWord(word?: ArticleWord | null) {

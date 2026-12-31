@@ -2,6 +2,7 @@
 import { APP_NAME, GITHUB, Origin } from '@/core/config/env.ts'
 import { BaseIcon } from '@/base'
 import { usePlayBeep, usePlayCorrect, usePlayKeyboardAudio } from '@/core/hooks/sound.ts'
+import { isTypingTextEqual } from '@/core/utils/typing-compare.ts'
 
 definePageMeta({ layout: 'empty' })
 
@@ -110,7 +111,7 @@ function onDemoKey(e: KeyboardEvent) {
   const target = demoWord.word
   const pos = demoInput.length
   if (demoWrong) return
-  if (e.key.toLowerCase() === target[pos].toLowerCase()) {
+  if (isTypingTextEqual(e.key, target[pos], true)) {
     demoInput += e.key
     demoWrong = ''
     playDemoKeyboard()

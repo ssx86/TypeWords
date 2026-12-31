@@ -33,7 +33,23 @@ const showSpeedSubsInMaster = computed(() => speedExpanded.value)
 const ttsVoiceList = ref<SpeechSynthesisVoice[]>([])
 const ttsSelectKey = ref(0)
 
+//@ts-ignore 桌面版(Electron)由主进程 SAPI 桥提供声色(含系统英文声色)
+const desktopTTS = typeof window !== 'undefined' ? window.desktopTTS : null
+
 onMounted(() => {
+  if (desktopTTS) {
+    // 桌面版:列出 SAPI 全部声色(英文优先),不过滤 en
+    desktopTTS
+      .voices()
+      .then((voices: any[]) => {
+        ttsVoiceList.value = (voices || [])
+          .map((v: any) => ({ name: v.name, voiceURI: v.name, lang: v.lang, localService: true, default: false }))
+          .sort((a: any, b: any) => Number(b.lang?.startsWith('en')) - Number(a.lang?.startsWith('en')))
+        ttsSelectKey.value++
+      })
+      .catch(() => {})
+    return
+  }
   if (typeof speechSynthesis === 'undefined') return
   const load = () => {
     ttsVoiceList.value = speechSynthesis
@@ -67,6 +83,28 @@ const currentTtsVoice = computed({
 const exampleText = 'How are you? I am fine, thank you. And you?'
 
 function previewTtsVoice(voiceName: string) {
+  if (desktopTTS) {
+    desktopTTS
+      .voices()
+      .then((list: any[]) => {
+        const voice = list.find(v => v.name === voiceName)
+        return desktopTTS.speak(exampleText, {
+          voice,
+          rate: settingStore.sentenceSoundSpeed,
+          volume: settingStore.sentenceSoundVolume / 100,
+        })
+      })
+      .then((result: { audio: string | null } | void) => {
+        // 神经引擎返回 WAV dataURL 需自行播放;SAPI 已在主进程播放
+        if (result && result.audio) {
+          const audio = new Audio(result.audio)
+          audio.volume = Math.min(1, Math.max(0, settingStore.sentenceSoundVolume / 100))
+          void audio.play().catch(() => {})
+        }
+      })
+      .catch(() => {})
+    return
+  }
   if (typeof speechSynthesis === 'undefined') return
   speechSynthesis.cancel()
   const msg = new SpeechSynthesisUtterance(exampleText)

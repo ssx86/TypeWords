@@ -1,7 +1,7 @@
 import type { Article, Sentence } from '../types'
 import { getDefaultArticleWord, getDefaultDict, PracticeArticleWordType } from '../types'
 import { _nextTick, cloneDeep, ensureCustomDictCopy } from '../utils'
-import { usePlayWordAudio, useTTsPlayAudio } from './sound'
+import { usePlayWordAudio, useTTsPlayAudio, cancelWordPracticeAudio } from './sound'
 import { getSentenceAllText, getSentenceAllTranslateText } from './translate'
 import { useBaseStore } from '../stores/base'
 import { useRuntimeStore } from '../stores/runtime'
@@ -341,27 +341,38 @@ export function splitCNArticle2(text: string): string {
   return s
 }
 
+/** 课文音频元素是否真正可播(404/加载失败时 error 置位且 duration 非有限值) */
+function canPlayArticleRef(ref?: HTMLAudioElement) {
+  return !!(ref && ref.src && !ref.error && Number.isFinite(ref.duration) && ref.duration > 0)
+}
+
 export function usePlaySentenceAudio() {
   const playWordAudio = usePlayWordAudio()
   let timer = 0
   let onEndCb = null
 
   function playSentenceAudio(sentence: Sentence, ref?: HTMLAudioElement, onEnd?: () => void) {
-    if (sentence.audioPosition?.length && ref && ref.src) {
+    if (sentence.audioPosition?.length && canPlayArticleRef(ref)) {
       if (onEndCb) {
         onEndCb()
         onEndCb = null
       }
       clearTimeout(timer)
       onEndCb = () => onEnd?.()
-      ref.onerror = onEndCb
+      ref.onerror = () => {
+        // 播放中出错(音频源失效):立即回退 TTS 朗读,避免无声
+        const cb = onEndCb
+        onEndCb = null
+        if (cb) cb()
+        playWordAudio(sentence.text, false, onEnd)
+      }
       if (ref.played) {
         ref.pause()
       }
       let start = sentence.audioPosition[0]
       // ref.volume = settingStore.wordSoundVolume / 100
       ref.currentTime = start
-      ref.play()
+      ref.play()?.catch?.(() => playWordAudio(sentence.text, false, onEnd))
       let end = sentence.audioPosition?.[1]
       // console.log(sentence.audioPosition,(end - start) * 1000)
 
@@ -406,14 +417,21 @@ export function usePlayArticleTextAudio() {
     if (!target.text) return
     clearTimeout(timer)
 
-    if (hasValidArticleTextAudioPosition(target) && ref?.src) {
+    if (hasValidArticleTextAudioPosition(target) && canPlayArticleRef(ref)) {
       if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+      cancelWordPracticeAudio()
       ref.pause()
       let start = Number(target.start)
       ref.volume = settingStore.articleSoundVolume / 100
       ref.playbackRate = settingStore.articleSoundSpeed
       ref.currentTime = start
-      ref.play()
+      ref.play()?.catch?.(() => {
+        // 音频源失效:回退 TTS 全文朗读
+        ttsPlayAudio(target.text, {
+          rate: settingStore.articleSoundSpeed,
+          volume: settingStore.articleSoundVolume / 100,
+        })
+      })
 
       let end = Number(target.end)
       if (Number.isFinite(end) && end !== -1) {

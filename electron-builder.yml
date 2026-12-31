@@ -1,0 +1,33 @@
+appId: cc.typewords.desktop
+productName: TypeWords
+copyright: Copyright © typewords
+directories:
+  output: release
+  buildResources: electron/build
+files:
+  - electron/**/*
+  - .output/public/**/*
+  - package.json
+  # 应用为纯静态站点 + 主进程只用 electron/node 内置模块,
+  # 运行时零 npm 依赖,排除依赖树避免包体虚大
+  - '!**/node_modules/**/*'
+  # 课文音频(数百 MB)不打包:主进程按需从官方 CDN 下载并缓存到 userData
+  - '!.output/public/sound/article/**/*'
+asar: true
+# 外部进程/本地模型必须落盘:PowerShell 工作脚本 + sherpa-onnx 神经 TTS 引擎
+asarUnpack:
+  - electron/tts-worker.ps1
+  - electron/tts-engines/**
+# 词库数据约 430MB,normal 压缩级别在体积与构建耗时间取平衡
+compression: normal
+win:
+  icon: electron/build/icon.png
+  target:
+    - portable
+    - nsis
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ${productName}-Setup-${version}.${ext}
+portable:
+  artifactName: ${productName}-Portable-${version}.${ext}

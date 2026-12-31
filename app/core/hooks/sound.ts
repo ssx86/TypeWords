@@ -27,7 +27,9 @@ export function getBrowserKey(): string {
   }
 
   let browser = 'unknown'
-  if (/Edg\//.test(ua)) {
+  if (/Electron\//.test(ua)) {
+    browser = 'electron'
+  } else if (/Edg\//.test(ua)) {
     browser = 'edge'
   } else if (/OPR\/|Opera/.test(ua)) {
     browser = 'opera'
@@ -167,6 +169,13 @@ export function cancelWordPracticeAudio() {
     speechSynthesis.pause()
     speechSynthesis.cancel()
   }
+  getDesktopTTS()?.cancel()?.catch(() => {})
+  if (currentDesktopTTsAudio) {
+    currentDesktopTTsAudio.onended = null
+    currentDesktopTTsAudio.onerror = null
+    currentDesktopTTsAudio.pause()
+    currentDesktopTTsAudio = null
+  }
   const wordAudio = getCachedWordAudio()
   if (wordAudio) {
     wordAudio.onended = null
@@ -252,20 +261,47 @@ export interface TTsPlayOptions {
   onEnd?: () => void
 }
 
+/** 桌面版(Electron)TTS 桥;Web 环境为 null */
+interface DesktopTTS {
+  voices(): Promise<any[]>
+  /** 返回 {audio}: 有值时为 WAV dataURL 需自行播放,为 null 表示主进程已播完 */
+  speak(text: string, opts: any): Promise<{ audio: string | null } | void>
+  cancel(): Promise<void>
+}
+
+function getDesktopTTS(): DesktopTTS | null {
+  if (typeof window === 'undefined') return null
+  //@ts-ignore
+  return window.desktopTTS ?? null
+}
+
+/** 桌面 TTS 返回的 dataURL 音频,供取消时停止 */
+let currentDesktopTTsAudio: HTMLAudioElement | null = null
+
+/** 按语言选声色:优先用户配置,其次神经引擎+语言匹配,最后第一个 */
+function pickDesktopVoice(voices: any[], savedName: string | undefined, lang: string) {
+  if (savedName) {
+    const saved = voices.find(v => v.name === savedName)
+    if (saved) return saved
+  }
+  const target = (lang || 'en').toLowerCase()
+  const matched = voices.find(v => String(v.lang || '').toLowerCase().startsWith(target))
+  return matched ?? voices[0] ?? null
+}
+
 export function useTTsPlayAudio() {
   const settingStore = useSettingStore()
 
-  function play(text: string, options: TTsPlayOptions = {}) {
-    if (!text || typeof speechSynthesis === 'undefined') return
-    const generation = ++ttsPlaybackGeneration
+  function webSpeak(text: string, options: TTsPlayOptions, generation: number, onEnd: () => void) {
+    if (typeof speechSynthesis === 'undefined') return onEnd()
     speechSynthesis.cancel() // 防止 Chrome 队列卡死
     let msg = new SpeechSynthesisUtterance(text)
     msg.rate = options.rate ?? settingStore.wordSoundSpeed
     msg.volume = options.volume ?? settingStore.wordSoundVolume / 100
     msg.pitch = options.pitch ?? 1
     msg.lang = options.lang ?? 'en-US'
-    msg.onend = () => options.onEnd?.()
-    msg.onerror = () => options.onEnd?.()
+    msg.onend = onEnd
+    msg.onerror = onEnd
     getVoicesAsync().then((voices: any[]) => {
       if (generation !== ttsPlaybackGeneration) return
       // 优先使用用户在当前浏览器配置的声色
@@ -286,6 +322,56 @@ export function useTTsPlayAudio() {
       }
       speechSynthesis.speak(msg)
     })
+  }
+
+  /**
+   * 桌面版(Electron)优先走神经引擎(sherpa-onnx,主进程返回 WAV 由渲染层播放),
+   * 引擎缺失/失败时主进程回退 SAPI 同步播放;再失败回退 Web 原生 speechSynthesis。
+   */
+  async function desktopSpeak(text: string, options: TTsPlayOptions, generation: number, onEnd: () => void) {
+    const desktop = getDesktopTTS()
+    if (!desktop) return false
+    const voices = await desktop.voices().catch(() => [])
+    if (generation !== ttsPlaybackGeneration) return true
+    const savedVoiceName = settingStore?.ttsVoiceMap?.find(v => v.key === getBrowserKey())?.voice
+    const voice = pickDesktopVoice(voices, savedVoiceName, options.lang ?? 'en-US')
+    const result = await desktop.speak(text, {
+      voice,
+      rate: options.rate ?? settingStore.wordSoundSpeed,
+      volume: options.volume ?? settingStore.wordSoundVolume / 100,
+    })
+    if (generation !== ttsPlaybackGeneration) return true
+    if (result && result.audio) {
+      // 神经引擎:渲染层播放 dataURL 音频
+      const audio = new Audio(result.audio)
+      currentDesktopTTsAudio = audio
+      audio.volume = Math.min(1, Math.max(0, options.volume ?? settingStore.wordSoundVolume / 100))
+      audio.onended = () => {
+        if (currentDesktopTTsAudio === audio) currentDesktopTTsAudio = null
+        if (generation === ttsPlaybackGeneration) onEnd()
+      }
+      audio.onerror = audio.onended
+      await audio.play().catch(() => onEnd())
+      return true
+    }
+    // SAPI 路径:主进程已播完
+    onEnd()
+    return true
+  }
+
+  function play(text: string, options: TTsPlayOptions = {}) {
+    if (!text) return
+    const generation = ++ttsPlaybackGeneration
+    const onEnd = () => {
+      if (generation === ttsPlaybackGeneration) options.onEnd?.()
+    }
+    if (getDesktopTTS()) {
+      desktopSpeak(text, options, generation, onEnd).then(handled => {
+        if (!handled) webSpeak(text, options, generation, onEnd)
+      }).catch(() => webSpeak(text, options, generation, onEnd))
+      return
+    }
+    webSpeak(text, options, generation, onEnd)
   }
 
   return play

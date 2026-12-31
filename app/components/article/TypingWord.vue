@@ -5,6 +5,7 @@ import Space from './Space.vue'
 import { PracticeArticleWordType } from '@/core/types'
 import type { ArticleWord } from '@/core/types'
 import { watchEffect } from 'vue'
+import { isTypingTextEqual } from '@/core/utils/typing-compare.ts'
 
 const props = defineProps<{
   word: ArticleWord
@@ -14,7 +15,7 @@ const props = defineProps<{
 const settingStore = useSettingStore()
 
 function compare(a: string, b: string) {
-  return settingStore.ignoreCase ? a.toLowerCase() === b.toLowerCase() : a === b
+  return isTypingTextEqual(a, b, settingStore.ignoreCase)
 }
 
 const isHide = $computed(() => {
@@ -37,11 +38,7 @@ const list = $computed(() => {
   let wrong = ''
   if (props.word.input.length) {
     if (props.word.input.length === props.word.word.length) {
-      if (
-        settingStore.ignoreCase
-          ? props.word.input.toLowerCase() === props.word.word.toLowerCase()
-          : props.word.input === props.word.word
-      ) {
+      if (compare(props.word.input, props.word.word)) {
         t.push({ type: 'word-complete', val: props.word.input })
         return t
       }

@@ -14,6 +14,7 @@ import { useSettingStore } from '@/core/stores/setting.ts'
 import { usePlayBeep, usePlayKeyboardAudio, usePlayWordAudio } from '@/core/hooks/sound.ts'
 import { emitter, EventKey } from '@/core/utils/eventBus.ts'
 import { _nextTick } from '@/core/utils/index.ts'
+import { isTypingTextEqual } from '@/core/utils/typing-compare.ts'
 import { PracticeArticleWordType, PracticeType } from '@/core/types/enum.ts'
 import type { ArticleWord, Sentence } from '@/core/types/types.ts'
 import { lookupWord } from '@/core/hooks/useWordLookup.ts'
@@ -77,7 +78,7 @@ let words = $computed(() => props.sentence.words ?? [])
 let currentWord = $computed(() => words[wordIndex] ?? null)
 
 function compareText(a: string, b: string) {
-  return settingStore.ignoreCase ? a.toLowerCase() === b.toLowerCase() : a === b
+  return isTypingTextEqual(a, b, settingStore.ignoreCase)
 }
 
 function isCurrent(w: number) {

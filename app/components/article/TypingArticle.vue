@@ -15,6 +15,7 @@ import { useSettingStore } from '@/core/stores/setting'
 import { getDefaultArticle, getDefaultWord } from '@/core/types'
 import type { Article, ArticleWord, Sentence, Word } from '@/core/types'
 import { _dateFormat, _nextTick, isMobile, msToHourMinute, total, debounce } from '@/core/utils'
+import { isTypingTextEqual } from '@/core/utils/typing-compare.ts'
 import { emitter, EventKey, useEvents } from '@/core/utils/eventBus'
 import ContextMenu from '@imengyu/vue3-context-menu'
 import '@imengyu/vue3-context-menu/lib/vue3-context-menu.css'
@@ -437,12 +438,7 @@ function onTyping(e: KeyboardEvent) {
       let key = currentWord.word[stringIndex]
       // console.log('key', key,)
 
-      let isRight = false
-      if (settingStore.ignoreCase) {
-        isRight = key.toLowerCase() === letter.toLowerCase()
-      } else {
-        isRight = key === letter
-      }
+      let isRight = isTypingTextEqual(letter, key, settingStore.ignoreCase)
       if (!isRight) {
         if (currentWord.type === PracticeArticleWordType.Word) {
           emit('wrong', currentWord)

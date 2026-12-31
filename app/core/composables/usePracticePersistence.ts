@@ -1,7 +1,7 @@
 import { useBaseStore } from '../stores'
 import type { PracticeState } from '../stores/practice'
 import { SyncDataType } from '../types'
-import type { PracticeData, TaskWords, Word } from '../types'
+import type { PracticeData, Statistics, TaskWords, Word } from '../types'
 import type {
   PracticeArticleCache,
   PracticeWordCache,
@@ -15,14 +15,16 @@ import dayjs from 'dayjs'
 type DayGroup = { firstStart: number; totalSpend: number; daySegments: [number, number][] }
 
 /**
- * 将进行中的练习统计（PracticeState）落库到 store.sdict.statistics。
- * 用于切换词典或修改练习设置前调用，避免学习记录丢失。
+ * 将进行中的练习统计（PracticeState）落库到 statistics。
+ * 用于切换词典、切换课文或修改练习设置前调用，避免学习记录丢失。
  * @param st - 来自缓存或内存的 PracticeState，为 null / spend=0 时直接返回
+ * @param book - 统计落库目标：单词练习默认 sdict；文章练习传 sbook
  */
-export function flushStatToStore(st: PracticeState | null | undefined): void {
+export function flushStatToStore(st: PracticeState | null | undefined, book?: { statistics?: Statistics[] }): void {
   const hasSegmentSpend = Array.isArray(st?.segments) && st.segments.some(([start, end]) => Number(end) > Number(start))
   if (!st || (!st.spend && !hasSegmentSpend)) return
   const store = useBaseStore()
+  const target = book ?? store.sdict
 
   const baseInfo = {
     total: st.total,
@@ -44,7 +46,7 @@ export function flushStatToStore(st: PracticeState | null | undefined): void {
     }
     const dayKeys = Array.from(dayMap.keys())
     if (dayKeys.length === 1) {
-      store.sdict.statistics.push({
+      target.statistics!.push({
         ...baseInfo,
         spend: dayMap.get(dayKeys[0])!.totalSpend,
         startDate: dayMap.get(dayKeys[0])!.firstStart,
@@ -55,7 +57,7 @@ export function flushStatToStore(st: PracticeState | null | undefined): void {
       dayKeys.forEach((dayKey, idx) => {
         const group = dayMap.get(dayKey)!
         const sessionRole = idx === 0 ? 'start' : idx === dayKeys.length - 1 ? 'end' : 'middle'
-        store.sdict.statistics.push({
+        target.statistics!.push({
           ...baseInfo,
           spend: group.totalSpend,
           startDate: group.firstStart,
